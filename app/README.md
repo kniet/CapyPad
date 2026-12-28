@@ -161,3 +161,4 @@ Na iPhonie wstecz działa też palcem od lewej albo prawej krawędzi (`src/app/u
 
 - `app.yml` (zmiany w `app/**` i `pom.xml`): format, lint, testy i build weba, potem `cap sync`, `assembleDebug` Androida i sprawdzenie wersji APK.
 - `android-release.yml` i `ios.yml`: tylko ręcznie, opisane wyżej.
+- `release.yml`: gdy oba przejdą dla tego samego commita na `main`, sam tworzy wydanie `vX.Y.Z` z podpisanym APK i niepodpisanym IPA. Wydanej już wersji nie zmienia, więc nowe wydanie wymaga podbicia wersji w `pom.xml`.

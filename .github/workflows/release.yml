@@ -1,0 +1,99 @@
+# The release on GitHub, made on its own once `android-release` and `ios` have both passed for one commit of main. The
+# first of them to finish finds the other one missing and leaves it at that.
+#
+# The only workflow that may write to the repo, so it runs no code from npm or Gradle: only the tools of the runner and
+# scripts/version.mjs, which imports nothing outside Node.js.
+name: release
+
+on:
+  workflow_run:
+    workflows: [android-release, ios]
+    types: [completed]
+    branches: [main]
+
+# One at a time: when both builds end together, the second one still finds both.
+concurrency:
+  group: release
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    # Both builds are started by hand, which only someone with write access can do.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      COMMIT: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          # The notes list the commits since the last release.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Release the version when both builds are there
+        run: |
+          version=$(node app/scripts/version.mjs name)
+          tag="v$version"
+
+          # A released version keeps its files: a new release needs a new version in pom.xml.
+          if [[ -n "$(git tag --list "$tag")" ]]; then
+            echo "::notice::$tag is already released"
+            exit 0
+          fi
+
+          run_of() {
+            gh run list --workflow "$1" --branch main --commit "$COMMIT" --event workflow_dispatch \
+              --status success --limit 1 --json databaseId --jq '.[].databaseId'
+          }
+          android=$(run_of android-release.yml)
+          ios=$(run_of ios.yml)
+          if [[ -z "$android" || -z "$ios" ]]; then
+            echo "::notice::$tag waits for the other build of $COMMIT"
+            exit 0
+          fi
+
+          files="$RUNNER_TEMP/release"
+          gh run download "$android" --name android-apk --dir "$files"
+          gh run download "$ios" --name ios-ipa-unsigned --dir "$files"
+          apk="$files/capypad-$version.apk"
+          ipa="$files/capypad-$version-unsigned.ipa"
+          for file in "$apk" "$ipa"; do
+            if [[ ! -f "$file" ]]; then
+              echo "::error::The builds hold no $(basename "$file")"
+              exit 1
+            fi
+          done
+
+          notes="$RUNNER_TEMP/notes.md"
+          previous=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          {
+            if [[ -n "$previous" ]]; then
+              echo '## Zmiany'
+              echo
+              git log --no-merges --format='- %s' "$previous..HEAD" | { grep -v '^- chore: wydanie' || true; }
+              echo
+            fi
+            echo '## Pliki'
+            echo
+            echo "- **\`$(basename "$apk")\`**: Android, podpisany. Instaluje się na poprzednią wersję, bez odinstalowywania."
+            echo "- **\`$(basename "$ipa")\`**: iPhone, **bez podpisu**. Trzeba go najpierw podpisać własnym certyfikatem."
+            echo
+            echo 'Aplikacja łączy się z serwerem autora, a zalogować się mogą tylko osoby z jego listy. Własny backend opisuje README.'
+          } >"$notes"
+
+          gh release create "$tag" "$apk" "$ipa" --target "$COMMIT" --title "CapyPad $version" --notes-file "$notes" --latest
