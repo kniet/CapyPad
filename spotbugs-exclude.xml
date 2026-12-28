@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Findings that are wrong, each with the reason. Keep every match as narrow as this one. -->
+<FindBugsFilter>
+	<!-- The stream is there to be read by the caller, and every call has to return the same one. -->
+	<Match>
+		<Class name="kniet.capypad.config.RequestSizeFilter$BufferedBodyRequest"/>
+		<Method name="getInputStream"/>
+		<Bug pattern="EI_EXPOSE_REP"/>
+	</Match>
+</FindBugsFilter>

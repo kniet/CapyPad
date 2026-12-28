@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The pastel behind the capybara avatar, oklch(0.86 0.06 150) in src/app/ui/avatar.ts. -->
+    <color name="capybara_pastel">#B6DDBD</color>
+    <!-- The background of the default theme in src/styles.scss, also backgroundColor in capacitor.config.ts. -->
+    <color name="background">#2B1A13</color>
+</resources>

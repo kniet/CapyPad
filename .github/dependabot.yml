@@ -1,0 +1,78 @@
+# One pull request a month per ecosystem at most, plus security updates as soon as they are out. Major versions are
+# raised by hand, except those of the actions. A new release waits a week, in case it turns out to be malicious.
+# The iOS packages are not here: they all come from node_modules, so npm covers them.
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+      # The wrapper: IntelliJ cannot sync the project with Maven 3.10.
+      - dependency-name: org.apache.maven:apache-maven
+        update-types: ['version-update:semver-minor']
+    groups:
+      maven:
+        patterns: ['*']
+      maven-security:
+        applies-to: security-updates
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+      # Angular sets which minor version it works with.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-minor']
+    groups:
+      npm:
+        patterns: ['*']
+      npm-security:
+        applies-to: security-updates
+        patterns: ['*']
+
+  # The Gradle plugins and the wrapper. Dependabot does not read variables.gradle, whose versions follow Capacitor.
+  - package-ecosystem: gradle
+    directory: /app/android
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+    groups:
+      gradle:
+        patterns: ['*']
+      gradle-security:
+        applies-to: security-updates
+        patterns: ['*']

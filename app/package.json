@@ -1,0 +1,50 @@
+{
+  "name": "capypad",
+  "version": "0.0.0",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build",
+    "test": "ng test",
+    "test:scripts": "node --test scripts/scripts.test.mjs",
+    "android:production": "npm run build && cap sync android && node scripts/gradle.mjs installDebugSigned",
+    "lint": "ng lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "private": true,
+  "packageManager": "npm@11.21.3",
+  "dependencies": {
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/forms": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
+    "@angular/router": "^22.3.4",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/keyboard": "^9.0.0",
+    "@capacitor/preferences": "^9.0.2",
+    "@capgo/capacitor-secure-storage": "^9.0.3",
+    "@capgo/capacitor-social-login": "^9.0.3",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.4",
+    "@capacitor/cli": "^9.2.1",
+    "@eslint/js": "^10.0.1",
+    "angular-eslint": "22.8.0",
+    "eslint": "^10.17.0",
+    "jsdom": "^31.3.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "8.77.0",
+    "vitest": "^5.0.0"
+  }
+}

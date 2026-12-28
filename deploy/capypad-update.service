@@ -1,0 +1,12 @@
+[Unit]
+Description=Update CapyPad to the published image
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Where docker looks for registry credentials, needed only while the package is private.
+Environment=HOME=/root
+ExecStart=/srv/capypad/bin/update.sh
+TimeoutStartSec=15min

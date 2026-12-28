@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0000-baseline
+      author: capypad
+      changes:
+        - tagDatabase:
+            tag: baseline
+  - includeAll:
+      path: changes/
+      relativeToChangelogFile: true
+      errorIfMissingOrEmpty: false

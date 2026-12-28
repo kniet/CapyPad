@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for a new CapyPad image every 5 minutes
+
+[Timer]
+# Off the full hour, when the host has its own jobs such as a scheduled restart.
+OnCalendar=*:2/5
+
+[Install]
+WantedBy=timers.target

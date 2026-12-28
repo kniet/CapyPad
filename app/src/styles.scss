@@ -1,0 +1,538 @@
+/*
+ * The tokens of the design: one colour palette per `data-theme` and one set of
+ * shapes per `data-platform`, both set on <html> before the first route. Components read only these variables.
+ */
+
+:root,
+:root[data-theme='capy'] {
+  --bg: #2b1a13;
+  --surface: #3a261d;
+  --surface2: #4a3226;
+  --surface3: #5e4133;
+  --line: rgba(255, 220, 195, 0.1);
+  --text: #f4ece5;
+  --sub: #ab9b8e;
+  --sub2: #6d5e52;
+  --accent: #e79c62;
+  --accent-ink: #2b1405;
+}
+
+:root[data-theme='noc'] {
+  --bg: #0b1012;
+  --surface: #131a1d;
+  --surface2: #1c2528;
+  --surface3: #2a3639;
+  --line: rgba(200, 240, 235, 0.08);
+  --text: #e6efed;
+  --sub: #8a9d9b;
+  --sub2: #516266;
+  --accent: #7fd6b2;
+  --accent-ink: #052419;
+}
+
+:root[data-theme='grafit'] {
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --surface2: #2c2c2e;
+  --surface3: #3a3a3c;
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #f5f5f7;
+  --sub: #98989f;
+  --sub2: #5c5c62;
+  --accent: #f2c14e;
+  --accent-ink: #241a00;
+}
+
+:root {
+  /* How much of the screen the keyboard of iOS covers; KeyboardService sets it, with `data-keyboard`. */
+  --keyboard: 0px;
+  --keyboard-motion: 250ms cubic-bezier(0.38, 0.7, 0.125, 1);
+  /* What has to stay free at the bottom, for the home indicator or the navigation bar. */
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* The space under the content of a bar at the bottom of the screen, and of a sheet. */
+  --bar-bottom: max(12px, var(--safe-bottom));
+  --sheet-bottom: calc(36px + var(--safe-bottom));
+  /* One face and one set of shapes for every theme, after Grafit: the themes differ only in colour. */
+  --font: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --r-base: 12px;
+  --danger: #ff7a6b;
+  --soft: color-mix(in oklch, var(--accent) 22%, transparent);
+  /* A row under the finger, as `style-hover` in the design; every theme is dark, so it lightens. */
+  --pressed: rgba(255, 255, 255, 0.05);
+  /* The wave of an action button pressed (`[appRipple]`): light and half see-through in every theme. */
+  --ripple: color-mix(in oklch, var(--text) 45%, transparent);
+  /* Anything that cannot be used right now, as the design fades "+" while the field is empty. */
+  --disabled-opacity: 0.4;
+}
+
+:root,
+:root[data-platform='android'] {
+  --r: calc(var(--r-base) + 6px);
+  --cb-r: 7px;
+  --input-r: 16px;
+  --add-r: 16px;
+  --sheet-r: 28px;
+  --seg-r: 22px;
+  --seg-in-r: 18px;
+  --sw-w: 52px;
+  --sw-h: 32px;
+  --toast-r: 8px;
+  --seg-on: var(--soft);
+  --toast-bottom: 112px;
+}
+
+:root[data-platform='ios'] {
+  --r: var(--r-base);
+  --cb-r: 50%;
+  --input-r: 23px;
+  --add-r: 50%;
+  --sheet-r: 14px;
+  --seg-r: 10px;
+  --seg-in-r: 8px;
+  --sw-w: 51px;
+  --sw-h: 31px;
+  --toast-r: 14px;
+  --seg-on: var(--surface3);
+  --toast-bottom: 60px;
+  /* As the bars of iOS, which reach into the 34 px of the home indicator but stay clear of the indicator itself. */
+  --bar-bottom: max(10px, calc(var(--safe-bottom) - 14px));
+}
+
+/* The keyboard covers the home indicator, so the field sits right above the keyboard. */
+:root[data-keyboard] {
+  --safe-bottom: 0px;
+  --sheet-bottom: 16px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+/* No zoom by two fingers or a double tap, next to the limits of the viewport in index.html. */
+html {
+  touch-action: pan-x pan-y;
+}
+
+body {
+  background: var(--bg) url('/wallpaper.svg') 0 0 / 260px 260px;
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  /* An app, not a page: a long press selects nothing and opens no callout, except in the fields. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+input::placeholder {
+  color: #777;
+}
+
+h1,
+h2 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/*
+ * A screen as the design draws it: the header stays, and only the area below it scrolls, without handing the scroll on
+ * to the page. The screen ends above the keyboard: on Android the window itself shrinks, on iOS `--keyboard` is taken
+ * off, in step with the keyboard sliding in.
+ */
+.screen {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--keyboard));
+}
+
+:root[data-platform='ios'] .screen {
+  transition: height var(--keyboard-motion);
+}
+
+/* A field brought into view above the keyboard keeps some air around it. */
+.scroll-area input,
+.sheet-surface input {
+  scroll-margin-block: 16px;
+}
+
+.scroll-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+/* A clipped card in a scrolling column would otherwise shrink to nothing instead of scrolling. */
+.scroll-area > * {
+  flex-shrink: 0;
+}
+
+/*
+ * A small control reaching the 44 × 44 px a finger needs, without growing: an invisible square centred on it. Its
+ * neighbours keep at least the gap that this square takes, so no two of them overlap.
+ */
+.hit {
+  position: relative;
+}
+
+.hit::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  translate: -50% -50%;
+}
+
+/* An action button pressed (`[appRipple]`): it sinks a little and a wave spreads from the finger. */
+.ripple {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition: scale 0.15s ease-out;
+}
+
+.ripple:active:not(:disabled) {
+  scale: 0.96;
+}
+
+.ripple-wave {
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--ripple);
+  pointer-events: none;
+  scale: 0;
+  animation: ripple-wave 500ms ease-out forwards;
+}
+
+@keyframes ripple-wave {
+  to {
+    scale: 1;
+    opacity: 0;
+  }
+}
+
+/*
+ * The way out of a bottom sheet, set by the screen that removes it (`animate.leave="sheet-leave"`): shorter than the
+ * way in, which `ui/sheet.ts` draws.
+ */
+.sheet-leave {
+  display: block;
+  animation: sheet-fade-out 160ms ease-out forwards;
+}
+
+.sheet-leave .sheet-surface {
+  animation: sheet-panel-out 160ms ease-out forwards;
+}
+
+@keyframes sheet-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-panel-out {
+  to {
+    translate: 0 40px;
+  }
+}
+
+/*
+ * The slide between screens, as on iOS (`ui/slide.ts` sets `data-slide`): the deeper screen comes in from the right and
+ * leaves there again, while the one below moves a third as far. Each carries the wallpaper while it slides, so the upper
+ * one covers the lower. Only `transform` is animated, which the phone can do without the page: a `clip-path` next to it
+ * makes the slide stutter in WebKit.
+ */
+:root[data-slide] .screen {
+  view-transition-name: screen;
+  background: var(--bg) url('/wallpaper.svg') 0 0 / 260px 260px;
+}
+
+/* The step back by a finger (`ui/swipe-back.service.ts`): the screen above in the app lies under the one that leaves. */
+:root[data-step-back] .screen {
+  position: fixed;
+  inset: 0 0 auto;
+  background: var(--bg) url('/wallpaper.svg') 0 0 / 260px 260px;
+}
+
+:root[data-step-back] .leaving-screen {
+  z-index: 2;
+  will-change: transform;
+}
+
+:root[data-step-back] .under-screen {
+  z-index: 1;
+  will-change: transform;
+}
+
+/* Of its own, so the screens do not slide over it. */
+:root[data-slide] .toast {
+  view-transition-name: toast;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root),
+::view-transition-old(toast) {
+  display: none;
+}
+
+:root[data-slide]::view-transition-old(screen),
+:root[data-slide]::view-transition-new(screen) {
+  /* Paused until the first picture is on the screen, see `slideScreens`. */
+  animation: 450ms cubic-bezier(0.32, 0.72, 0, 1) both paused;
+}
+
+:root[data-slide-run]::view-transition-old(screen),
+:root[data-slide-run]::view-transition-new(screen) {
+  animation-play-state: running;
+}
+
+:root[data-slide='forward']::view-transition-new(screen) {
+  animation-name: slide-over;
+}
+
+:root[data-slide='forward']::view-transition-old(screen) {
+  animation-name: slide-under;
+}
+
+:root[data-slide='back']::view-transition-old(screen) {
+  z-index: 1;
+  animation-name: slide-off;
+}
+
+:root[data-slide='back']::view-transition-new(screen) {
+  animation-name: slide-out-from-under;
+}
+
+/* Not the forward ones in reverse: that would turn the easing around too, and a step back would start slowly. */
+@keyframes slide-over {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes slide-off {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes slide-under {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateX(-30%);
+  }
+}
+
+@keyframes slide-out-from-under {
+  from {
+    transform: translateX(-30%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Less motion asked for: changes happen at once, a swipe still follows the finger, a press only darkens. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+
+  .ripple:active:not(:disabled) {
+    scale: none;
+    filter: brightness(0.88);
+  }
+}
+
+/*
+ * The grouped lists of the settings in the design: an uppercase group title over a card of rows. Shared by every
+ * screen that lists options, so the component styles stay within their budget.
+ */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.group-title {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--sub);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.card {
+  background: var(--surface);
+  border-radius: var(--r);
+  overflow: hidden;
+}
+
+.row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: none;
+  background: none;
+  text-align: left;
+  font-size: 16px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+button.row {
+  cursor: pointer;
+  transition: background-color 0.15s ease-out;
+}
+
+button.row:active {
+  background-color: var(--pressed);
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row-desc {
+  font-size: 13px;
+  color: var(--sub);
+  text-wrap: pretty;
+}
+
+/*
+ * The parts of a bottom sheet built from the design's pieces: the title block, a panel of rows, a text field and the
+ * full-width buttons. Shared by the sheets of the list screen, so their component styles stay within budget.
+ */
+.sheet-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sheet-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.sheet-sub {
+  margin: 0;
+  font-size: 14px;
+  color: var(--sub);
+  text-wrap: pretty;
+}
+
+.sheet-panel {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface2);
+  border-radius: var(--r);
+  overflow: hidden;
+}
+
+.sheet-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sheet-field {
+  min-width: 0;
+  height: 48px;
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--input-r);
+  background: var(--surface2);
+  font-size: 16px;
+  outline: none;
+}
+
+.sheet-button {
+  height: 48px;
+  padding: 0 18px;
+  border: none;
+  border-radius: var(--r);
+  background: var(--surface2);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sheet-button.accent {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.sheet-button:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: default;
+}
+
+/* The red of "Usuń z listy" in the design. */
+.danger-text {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+/* The list screen has the field at the bottom; the toast sits above it, as `toastB` in the design. */
+:root:has(app-note-page) {
+  --toast-bottom: 124px;
+}
+
+:root[data-platform='ios']:has(app-note-page) {
+  --toast-bottom: 100px;
+}

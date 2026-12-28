@@ -1,0 +1,5 @@
+android/
+dist/
+.angular/
+package-lock.json
+ios/

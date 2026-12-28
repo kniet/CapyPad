@@ -1,0 +1,105 @@
+name: capypad
+
+# Always run with `--env-file /etc/capypad/.env` (template: .env.example). Each service gets only the
+# variables listed here, so the db container never sees the app's secrets.
+x-database: &database
+  POSTGRES_DB: capypad
+  POSTGRES_USER: capypad
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run with --env-file /etc/capypad/.env}
+
+services:
+  app:
+    # Updated only by deploy/update.sh, which backs up the database first, hence no watchtower.
+    # CAPYPAD_TAG in the env file pins a version, see Rollback in CLAUDE.md.
+    image: ghcr.io/kniet/capypad:${CAPYPAD_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      # On 127.0.0.1 only: the app trusts the client address in nginx's X-Real-IP header (RequestRateFilter).
+      - "127.0.0.1:3010:8080"
+    networks:
+      - default
+      - database
+    mem_limit: 1g
+    # Tomcat has up to 200 threads, the JVM and the rest of the app some 50.
+    pids_limit: 512
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Longer than the 30 s Spring gives open requests on shutdown.
+    stop_grace_period: 40s
+    environment:
+      <<: *database
+      DB_HOST: db
+      CAPYPAD_GOOGLE_CLIENT_IDS: ${CAPYPAD_GOOGLE_CLIENT_IDS:?}
+      CAPYPAD_JWT_SECRET: ${CAPYPAD_JWT_SECRET:?}
+      CAPYPAD_ALLOWED_EMAILS: ${CAPYPAD_ALLOWED_EMAILS:?}
+      CAPYPAD_AI_BASE_URL: ${CAPYPAD_AI_BASE_URL:-}
+      CAPYPAD_AI_API_KEY: ${CAPYPAD_AI_API_KEY:-}
+      CAPYPAD_AI_MODEL: ${CAPYPAD_AI_MODEL:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      # This entry overrides the HEALTHCHECK in Dockerfile — keep both identical.
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    networks:
+      - database
+    mem_limit: 512m
+    # One process per connection, of which Postgres allows 100, and its own workers.
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    # What the entrypoint needs to hand the data directory over to the postgres user and to become that user.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    environment: *database
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      # Over TCP: while a new database is being initialized the server listens only on its socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "capypad", "-d", "capypad"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+networks:
+  # No way out to the internet. The app is also in the default network, which has one, for
+  # Google's keys and the AI model.
+  database:
+    internal: true
+
+volumes:
+  db-data:

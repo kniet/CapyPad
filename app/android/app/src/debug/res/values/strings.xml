@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the debug build talks to the local backend, so its name under the icon says so. -->
+<resources>
+    <string name="app_name">CapyPad dev</string>
+    <string name="title_activity_main">CapyPad dev</string>
+</resources>

@@ -1,0 +1,107 @@
+apply plugin: 'com.android.application'
+
+// The version of the whole project: only pom.xml in the repo root holds it, see CLAUDE.md. 1.2.3 becomes code 10203,
+// as in scripts/version.mjs.
+def appVersionName = new groovy.xml.XmlSlurper().parse(file("$rootDir/../../pom.xml")).version.text()
+def versionParts = appVersionName =~ /^(\d+)\.(\d{1,2})\.(\d{1,2})$/
+if (!versionParts.matches()) {
+    throw new GradleException("The version in pom.xml must be X.Y.Z with Y and Z below 100, not '$appVersionName'")
+}
+def appVersionCode = versionParts.group(1).toInteger() * 10000 + versionParts.group(2).toInteger() * 100 + versionParts.group(3).toInteger()
+
+// The release key, from the environment (CI) or from the ignored android/keystore.properties. Never in the repo.
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+def signingValue = { String property, String variable -> System.getenv(variable) ?: keystoreProperties.getProperty(property) }
+def releaseKey = [
+    storeFile    : signingValue('storeFile', 'CAPYPAD_KEYSTORE_FILE'),
+    storePassword: signingValue('storePassword', 'CAPYPAD_KEYSTORE_PASSWORD'),
+    keyAlias     : signingValue('keyAlias', 'CAPYPAD_KEY_ALIAS'),
+]
+def releaseKeyGiven = releaseKey.values().every { it }
+if (!releaseKeyGiven && releaseKey.values().any { it }) {
+    throw new GradleException("The release key is set only in part, missing: ${releaseKey.findAll { !it.value }.keySet()}")
+}
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+
+android {
+    namespace = "top.sigmakuba.capypad"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "top.sigmakuba.capypad"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode appVersionCode
+        versionName appVersionName
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (releaseKeyGiven) {
+            release {
+                storeFile rootProject.file(releaseKey.storeFile)
+                storePassword releaseKey.storePassword
+                keyAlias releaseKey.keyAlias
+                // One password for both: the PKCS12 keystores keytool makes have no separate one for the key.
+                keyPassword releaseKey.storePassword
+            }
+        }
+    }
+    // The app picks its backend by `debuggable` (src/environments/environment.ts): debug talks to localhost:8080,
+    // everything else to the public address.
+    buildTypes {
+        release {
+            // Without the key the APK stays unsigned and no phone installs it; it never falls back to the debug key.
+            signingConfig releaseKeyGiven ? signingConfigs.release : null
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        // A release for the emulator, talking to the public backend but signed with the debug key, which is the one
+        // Google Sign-In knows on this computer. Not for phones: `npm run android:production`.
+        debugSigned {
+            initWith release
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+}
+
+apply from: 'capacitor.build.gradle'
+
+// Stops a build for the public backend that carries the wrong web files: none, or a config left by
+// `cap run --live-reload`, which loads the app from a computer.
+def checkWebAssets = tasks.register('checkWebAssets') {
+    def assets = file('src/main/assets')
+    doLast {
+        def config = new File(assets, 'capacitor.config.json')
+        def scripts = new File(assets, 'public').listFiles()?.findAll { it.name.endsWith('.js') } ?: []
+        if (!config.exists() || scripts.empty) {
+            throw new GradleException('No web files: run "npm run build" and "npx cap sync android" first')
+        }
+        if (new groovy.json.JsonSlurper().parse(config).server?.url) {
+            throw new GradleException('capacitor.config.json loads the app from a live reload server: run "npx cap sync android"')
+        }
+        if (!scripts.any { it.text.contains('https://capypad.sigma-kuba.top') }) {
+            throw new GradleException('The web files do not know the public backend')
+        }
+    }
+}
+tasks.configureEach { task ->
+    if (task.name in ['preReleaseBuild', 'preDebugSignedBuild']) {
+        task.dependsOn checkWebAssets
+    }
+}

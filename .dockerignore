@@ -1,0 +1,6 @@
+# Only what `mvn package -DskipTests` in the Dockerfile needs.
+*
+!pom.xml
+!src/main
+src/main/resources/application-local.properties
+src/main/resources/application-secret*.properties

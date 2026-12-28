@@ -1,0 +1,130 @@
+# The signed APK, started by hand. One job builds it without the key, another one signs it. Secrets:
+# ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, see app/README.md.
+name: android-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: app
+
+jobs:
+  # Runs the code of npm and Gradle packages, so it gets no secrets.
+  build:
+    # The key signs only what is on main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - run: npm ci
+      - run: npm test -- --watch=false
+      - run: npm run test:scripts
+      - run: npm run build
+      - run: npx cap sync android
+
+      - name: Build the unsigned APK
+        working-directory: app/android
+        run: bash ./gradlew assembleRelease
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-apk-unsigned
+          path: app/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  # The only job that sees the key. It runs no code from npm or Gradle and restores no cache: only the tools of the
+  # runner and scripts/version.mjs, which imports nothing outside Node.js.
+  sign:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-apk-unsigned
+          path: ${{ runner.temp }}/unsigned
+
+      - name: Check the version
+        run: |
+          unsigned="$RUNNER_TEMP/unsigned/app-release-unsigned.apk"
+          name=$(node scripts/version.mjs name)
+          code=$(node scripts/version.mjs code)
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -name '*.*.*' ! -name '*-*' | sort -V | tail -1)
+          # Read from the APK itself, not from what the build job says about it.
+          badging=$("$tools/aapt2" dump badging "$unsigned")
+          expected="package: name='top.sigmakuba.capypad' versionCode='$code' versionName='$name' "
+          if [[ "$badging" != "$expected"* ]]; then
+            echo "::error::The APK is not version $name ($code) of top.sigmakuba.capypad"
+            exit 1
+          fi
+          if grep -q '^application-debuggable' <<<"$badging"; then
+            echo '::error::The APK is debuggable'
+            exit 1
+          fi
+          echo "VERSION=$name" >>"$GITHUB_ENV"
+          echo "BUILD_TOOLS=$tools" >>"$GITHUB_ENV"
+
+      - name: Sign the APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" ]]; then
+            echo '::error::Set the secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS'
+            exit 1
+          fi
+          umask 077
+          keystore="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$keystore"' EXIT
+          # printf is part of bash, so the key is not among the arguments of a process.
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode >"$keystore"
+          # Before signing: aligning afterwards would break the signature.
+          "$BUILD_TOOLS/zipalign" -P 16 4 "$RUNNER_TEMP/unsigned/app-release-unsigned.apk" "$RUNNER_TEMP/aligned.apk"
+          # One password for both: the PKCS12 keystores keytool makes have no separate one for the key.
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --v4-signing-enabled false \
+            --out "$RUNNER_TEMP/capypad-$VERSION.apk" "$RUNNER_TEMP/aligned.apk"
+
+      - name: Check the signature
+        run: |
+          apk="$RUNNER_TEMP/capypad-$VERSION.apk"
+          "$BUILD_TOOLS/zipalign" -c -P 16 4 "$apk"
+          certificate=$("$BUILD_TOOLS/apksigner" verify --print-certs "$apk")
+          echo "$certificate"
+          if grep -q 'CN=Android Debug' <<<"$certificate"; then
+            echo '::error::The APK is signed with a debug key'
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-apk
+          path: ${{ runner.temp }}/capypad-*.apk
+          if-no-files-found: error
+          retention-days: 14

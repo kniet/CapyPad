@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug builds only. Cleartext to the local backend (localhost:8080 through `adb reverse`) and to the live-reload
+  server (`npx cap run android` with live reload and external), which listens on the host's LAN address, unknown in
+  advance.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
