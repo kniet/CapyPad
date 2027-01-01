@@ -1,10 +1,15 @@
 import { Category, Item, ListPerson, NoteItems } from './items.service';
+import { noteTypeInfo } from './note-types';
 import { NotePerson, NoteSummary } from './notes.service';
 import type { UnsentTick } from '../offline/offline-store';
+
+/** The category that holds whatever the rule does not recognise, and every item with automatic categories off. */
+export const OTHER = 'OTHER';
 
 /** A group as the list screen draws it: a dot, an uppercase name, a count and the items. */
 export interface ViewGroup {
   key: string;
+  /** Empty for the items of a list without categories, which need no heading. */
   name: string;
   /** A CSS colour. */
   dot: string;
@@ -16,10 +21,14 @@ export function categoryColor(category: Pick<Category, 'hue'>): string {
   return category.hue === null ? 'oklch(0.68 0 0)' : `oklch(0.76 0.12 ${category.hue})`;
 }
 
+/** Whether the items of the list have categories; the types without them keep everything in "Inne". */
+export function hasCategories(list: Pick<NoteItems, 'categories'>): boolean {
+  return list.categories.some((category) => category.id !== OTHER);
+}
+
 /**
  * The groups in the pair's category order with their items in list order. With `doneBottom` the ticked items leave
- * their groups for one last group, "W koszyku" on a shopping list and "Spakowane" on a packing one; a group left
- * empty disappears.
+ * their groups for one last group, such as "W koszyku" on a shopping list; a group left empty disappears.
  */
 export function groupsOf(list: NoteItems, doneBottom: boolean): ViewGroup[] {
   const byId = new Map(list.categories.map((category) => [category.id, category]));
@@ -30,7 +39,7 @@ export function groupsOf(list: NoteItems, doneBottom: boolean): ViewGroup[] {
     if (items.length > 0) {
       groups.push({
         key: group.category,
-        name: category?.name ?? group.category,
+        name: hasCategories(list) ? (category?.name ?? group.category) : '',
         dot: categoryColor(category ?? { hue: null }),
         items,
       });
@@ -40,7 +49,7 @@ export function groupsOf(list: NoteItems, doneBottom: boolean): ViewGroup[] {
   if (doneBottom && done.length > 0) {
     groups.push({
       key: 'done',
-      name: list.note.type === 'SHOPPING' ? 'W koszyku' : 'Spakowane',
+      name: noteTypeInfo(list.note.type).done,
       dot: 'var(--sub2)',
       items: done,
     });
@@ -64,9 +73,8 @@ export function partnerOf(list: NoteItems): ListPerson | null {
 export function subtitleOf(list: NoteItems): string {
   const items = allItems(list);
   const open = items.filter((item) => !item.done).length;
-  const noun = list.note.type === 'SHOPPING' ? 'do kupienia' : 'do spakowania';
   const shared = list.note.shared && partnerOf(list) ? ' · wspólna z partnerem' : '';
-  return `${open} z ${items.length} ${noun}${shared}`;
+  return `${open} z ${items.length} ${noteTypeInfo(list.note.type).open}${shared}`;
 }
 
 /** The avatars on the share button: the pair on a shared list, only the person looking otherwise. */

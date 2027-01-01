@@ -28,7 +28,6 @@ import {
   AddOptions,
   addToast,
   hintOf,
-  OTHER,
   previewKey,
   withAdded,
   withoutAdded,
@@ -42,7 +41,16 @@ import { ItemEdit, ItemSheet } from './item-sheet';
 import { Item, ItemPreview, ItemsService, ItemSnapshot, NoteItems } from './items.service';
 import { NoteHeader } from './note-header';
 import { NoteMenuSheet } from './note-menu-sheet';
-import { allItems, avatarsOf, changedIds, groupsOf, subtitleOf, withUnsent } from './note-groups';
+import {
+  allItems,
+  avatarsOf,
+  changedIds,
+  groupsOf,
+  OTHER,
+  subtitleOf,
+  withUnsent,
+} from './note-groups';
+import { noteTypeInfo } from './note-types';
 import { NotesService } from './notes.service';
 import { ShareSheet } from './share-sheet';
 
@@ -77,7 +85,7 @@ export const CATEGORIZING_WATCH_MS = 30_000;
  * fragment being typed would go. Swiping a row to the left deletes it at once, with "Cofnij" on the toast.
  *
  * Tapping an item opens its sheet, to move it to another category (which the pair remembers) or change its content;
- * the menu in the header renames the list or, for the owner, deletes it.
+ * the menu in the header renames the list, clears it of all items or, for the owner, deletes it.
  *
  * What it shows is the list in `OfflineStore`, so it opens at once and without network too. A tick goes through
  * `SyncService`, which keeps it until it is sent; every other change needs the backend and is locked while offline.
@@ -101,18 +109,17 @@ export const CATEGORIZING_WATCH_MS = 30_000;
       <app-offline-bar />
       <main class="scroll-area">
         @if (empty()) {
-          <p class="empty">
-            Lista jest pusta. Wpisz coś poniżej, a Capypad sam przypisze kategorię. Kilka pozycji
-            rozdziel przecinkami.
-          </p>
+          <p class="empty">{{ info().empty }}</p>
         }
         @for (group of groups(); track group.key) {
           <section class="items">
-            <div class="items-title">
-              <span class="dot" [style.background]="group.dot"></span>
-              <span class="name">{{ group.name }}</span>
-              <span class="count">{{ group.items.length }}</span>
-            </div>
+            @if (group.name) {
+              <div class="items-title">
+                <span class="dot" [style.background]="group.dot"></span>
+                <span class="name">{{ group.name }}</span>
+                <span class="count">{{ group.items.length }}</span>
+              </div>
+            }
             <div class="card">
               @for (item of group.items; track item.id) {
                 <app-item-row
@@ -130,11 +137,14 @@ export const CATEGORIZING_WATCH_MS = 30_000;
         }
       </main>
       <app-composer
-        [placeholder]="placeholder()"
+        [placeholder]="info().placeholder"
+        [categories]="pickable()"
+        [picked]="category()"
         [hint]="hint()"
         [draft]="draft()"
         [disabled]="offline()"
         (draftChange)="typed($event)"
+        (pickedChange)="pickCategory($event)"
         (added)="add($event)"
       />
       @if (sharing()) {
@@ -160,9 +170,11 @@ export const CATEGORIZING_WATCH_MS = 30_000;
         <app-note-menu-sheet
           animate.leave="sheet-leave"
           [note]="list.note"
+          [itemCount]="itemCount()"
           [busy]="busy() || offline()"
           (closed)="menu.set(false)"
           (renamed)="rename($event)"
+          (cleared)="clearList()"
           (deleted)="deleteList()"
         />
       }
@@ -258,11 +270,20 @@ export class NotePage {
   /** The preview of the fragment being typed, or `null` while there is none to show. */
   private readonly preview = signal<ItemPreview | null>(null);
 
-  protected readonly placeholder = computed(() =>
-    this.list()?.note.type === 'PACKING'
-      ? 'Dodaj rzecz, np. ładowarka'
-      : 'Dodaj produkt, np. mleko, chleb',
-  );
+  protected readonly info = computed(() => noteTypeInfo(this.list()?.note.type ?? 'SHOPPING'));
+  /** The categories to pick from while adding, where nothing guesses them. */
+  protected readonly pickable = computed(() => {
+    const list = this.list();
+    return list && !this.info().guesses
+      ? list.categories.filter((category) => category.id !== OTHER)
+      : [];
+  });
+  /** The category picked for what is added next. */
+  protected readonly category = signal<string | null>(null);
+  protected readonly itemCount = computed(() => {
+    const list = this.view();
+    return list ? allItems(list).length : 0;
+  });
   protected readonly hint = computed(() => {
     const list = this.view();
     const preview = this.preview();
@@ -403,9 +424,21 @@ export class NotePage {
     this.previewTimer = setTimeout(() => void this.askPreview(fragment), PREVIEW_DEBOUNCE_MS);
   }
 
+  /** Another category gives the same text another duplicate, so what was asked before no longer holds. */
+  protected pickCategory(category: string | null): void {
+    this.category.set(category);
+    this.previews.clear();
+    this.preview.set(null);
+    this.typed(this.draft());
+  }
+
   private async askPreview(fragment: string): Promise<void> {
+    const category = this.category();
     try {
-      const preview = await this.items.preview(this.id, fragment);
+      const preview = await this.items.preview(this.id, fragment, category ?? undefined);
+      if (category !== this.category()) {
+        return;
+      }
       this.previews.set(previewKey(fragment), preview);
       if (previewKey(lastFragment(this.draft())) === previewKey(fragment)) {
         this.preview.set(preview);
@@ -434,7 +467,11 @@ export class NotePage {
     this.revealFlash();
     try {
       const result = await this.items.add(this.id, lines, options);
-      if (options.autoCategories && leftInOther(result.items, result.added)) {
+      if (
+        this.info().guesses &&
+        options.autoCategories &&
+        leftInOther(result.items, result.added)
+      ) {
         this.watchUntil = Date.now() + CATEGORIZING_WATCH_MS;
       }
       this.showFlash(new Set([...result.added, ...result.merged.map((item) => item.id)]));
@@ -541,7 +578,11 @@ export class NotePage {
   }
 
   private options(): AddOptions {
-    return { merge: this.settings.merge(), autoCategories: this.settings.autoCategories() };
+    return {
+      merge: this.settings.merge(),
+      autoCategories: this.settings.autoCategories(),
+      category: this.category() ?? undefined,
+    };
   }
 
   /**
@@ -575,6 +616,14 @@ export class NotePage {
     await this.whileBusy('Nie udało się zmienić nazwy.', async () => {
       await this.notes.rename(this.id, name);
       this.menu.set(false);
+    });
+  }
+
+  protected async clearList(): Promise<void> {
+    await this.whileBusy('Nie udało się wyczyścić listy.', async () => {
+      await this.items.clear(this.id);
+      this.menu.set(false);
+      this.toasts.show('Wyczyszczono listę');
     });
   }
 

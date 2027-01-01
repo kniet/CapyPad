@@ -166,8 +166,18 @@ class ChatCompletionsCategoryClassifierTests {
         assertThat(classifier().classify(NoteType.PACKING, "hamak")).isEmpty();
     }
 
+    @Test
+    void shouldSendNothingWhenItemsOfTypeDoNotNameThings() {
+        // No request is expected, so the mock server would fail one.
+        assertThat(classifier().classify(NoteType.ENTERTAINMENT, "Diuna")).isEmpty();
+        assertThat(classifier().classify(NoteType.TRAVEL, "Lizbona")).isEmpty();
+        assertThat(classifier().classify(NoteType.OTHER, "Zadzwonić")).isEmpty();
+    }
+
     @ParameterizedTest
-    @EnumSource(NoteType.class)
+    @EnumSource(
+            value = NoteType.class,
+            names = {"SHOPPING", "PACKING"})
     void shouldDescribeEveryCategoryOfTheType(NoteType type) {
         assertThat(Category.forType(type))
                 .allSatisfy(category -> assertThat(ChatCompletionsCategoryClassifier.description(category))

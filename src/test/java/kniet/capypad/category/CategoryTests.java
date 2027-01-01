@@ -38,6 +38,18 @@ class CategoryTests {
     }
 
     @Test
+    void shouldListKindsWhenTypeIsEntertainment() {
+        assertThat(Category.forType(NoteType.ENTERTAINMENT))
+                .containsExactly(Category.MOVIES, Category.SERIES, Category.BOOKS, Category.GAMES, Category.OTHER);
+    }
+
+    @Test
+    void shouldListOnlyOtherWhenTypeHasNoCategories() {
+        assertThat(Category.forType(NoteType.TRAVEL)).containsExactly(Category.OTHER);
+        assertThat(Category.forType(NoteType.OTHER)).containsExactly(Category.OTHER);
+    }
+
+    @Test
     void shouldCarryDesignLabelsWhenListingShoppingCategories() {
         assertThat(Category.forType(NoteType.SHOPPING).stream().map(Category::getLabel))
                 .containsExactly(

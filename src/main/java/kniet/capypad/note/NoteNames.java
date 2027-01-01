@@ -3,7 +3,7 @@ package kniet.capypad.note;
 import java.util.Collection;
 
 /**
- * The default note name rule of the design: "Nowe zakupy" or "Nowy wyjazd", then the same name numbered from 2 ("Nowe
+ * The default note name rule of the design: a name per type, such as "Nowe zakupy", then the same name numbered from 2 ("Nowe
  * zakupy 2", "Nowe zakupy 3", ...) while the name is taken.
  */
 final class NoteNames {
@@ -31,6 +31,9 @@ final class NoteNames {
         return switch (type) {
             case SHOPPING -> "Nowe zakupy";
             case PACKING -> "Nowy wyjazd";
+            case ENTERTAINMENT -> "Nowa rozrywka";
+            case TRAVEL -> "Nowe podróże";
+            case OTHER -> "Nowa lista";
         };
     }
 }

@@ -436,6 +436,9 @@ final class CategoryDictionary {
                         "kijki",
                         "stopery");
 
+            // Titles say nothing of their kind ("Gra o tron" is no game), so the person picks these.
+            case MOVIES, SERIES, BOOKS, GAMES -> List.of();
+
             case OTHER -> List.of();
         };
     }

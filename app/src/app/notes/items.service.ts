@@ -144,12 +144,13 @@ export class ItemsService {
 
   /**
    * Adds one item per line; with `merge` a repeated item merges into the one on the list, and with `autoCategories`
-   * the backend picks each category, otherwise new items go to "Inne".
+   * the backend picks each category, otherwise new items go to "Inne". A `category` picked by the person goes before
+   * both, and a line then merges only into an item of that category.
    */
   async add(
     noteId: number,
     lines: string[],
-    options: { merge: boolean; autoCategories: boolean },
+    options: { merge: boolean; autoCategories: boolean; category?: string },
   ): Promise<AddResult> {
     return this.store.change(noteId, async () => {
       const result = await firstValueFrom(
@@ -165,12 +166,12 @@ export class ItemsService {
   }
 
   /**
-   * The category and the duplicate of one line, for the hint above the field. It changes nothing; a POST, because
+   * The category and the duplicate of one line, added to the picked `category` if there is one, for the hint above the field. It changes nothing; a POST, because
    * servers on the way write addresses into their logs, and what is typed must not get there.
    */
-  preview(noteId: number, content: string): Promise<ItemPreview> {
+  preview(noteId: number, content: string, category?: string): Promise<ItemPreview> {
     return firstValueFrom(
-      this.http.post<ItemPreview>(`${this.itemsUrl(noteId)}/preview`, { content }),
+      this.http.post<ItemPreview>(`${this.itemsUrl(noteId)}/preview`, { content, category }),
     );
   }
 
@@ -191,6 +192,11 @@ export class ItemsService {
       noteId,
       this.http.delete<ApiNoteItems>(`${this.itemsUrl(noteId)}/${itemId}`),
     );
+  }
+
+  /** Deletes every item of the list, for both people, and answers with the empty list. */
+  clear(noteId: number): Promise<NoteItems> {
+    return this.change(noteId, this.http.delete<ApiNoteItems>(this.itemsUrl(noteId)));
   }
 
   /** Brings a deleted item back with its content, category and state. */

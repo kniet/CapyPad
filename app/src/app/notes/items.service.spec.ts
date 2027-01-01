@@ -236,4 +236,11 @@ describe('ItemsService', () => {
 
     expect((await editing).groups[0].items[0].author?.avatar).toBe('fox');
   });
+
+  it('should clear the list with a delete of its items', async () => {
+    const clearing = items.clear(4);
+    backend.expectOne({ method: 'DELETE', url }).flush({ ...answer, groups: [] });
+
+    expect((await clearing).groups).toEqual([]);
+  });
 });

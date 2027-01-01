@@ -29,11 +29,12 @@ public class CategoryOrderController {
         this.userService = userService;
     }
 
-    /** The order of each note type, shopping first. */
+    /** The order of each note type that has categories, shopping first. */
     @GetMapping("/api/category-orders")
     public List<CategoryOrderResponse> orders(Authentication authentication) {
         long userId = currentUserId(authentication);
         return Arrays.stream(NoteType.values())
+                .filter(type -> Category.forType(type).size() > 1)
                 .map(type -> CategoryOrderResponse.of(
                         type,
                         categoryOrderService.orderFor(userId, type),

@@ -259,7 +259,8 @@ p {
 
 @keyframes sheet-panel-out {
   to {
-    translate: 0 40px;
+    /* A panel pulled down by a finger goes on all the way (`ui/sheet.ts`). */
+    translate: 0 var(--sheet-out, 40px);
   }
 }
 

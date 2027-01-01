@@ -382,6 +382,19 @@ class ItemControllerTests {
     }
 
     @Test
+    void shouldAnswerEmptyListWhenClearedAndNotFoundForStranger() throws Exception {
+        itemService.addAll(note.id(), aliceId, "mleko\nchleb").orElseThrow();
+
+        mockMvc.perform(as(CAROL_SUB, delete("/api/notes/{noteId}/items", note.id())))
+                .andExpect(status().isNotFound());
+        assertThat(contents()).hasSize(2);
+        mockMvc.perform(as(ALICE_SUB, delete("/api/notes/{noteId}/items", note.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.note.id").value(note.id()))
+                .andExpect(jsonPath("$.groups").isEmpty());
+    }
+
+    @Test
     void shouldNotRecordVisitWhenItemsOnlyRead() throws Exception {
         mockMvc.perform(as(ALICE_SUB, get("/api/notes/{noteId}/items", note.id())))
                 .andExpect(status().isOk());

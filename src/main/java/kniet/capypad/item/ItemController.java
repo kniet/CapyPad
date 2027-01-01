@@ -151,13 +151,14 @@ public class ItemController {
         // Taken before the list is read, so an item the partner adds in between still counts as a change.
         Instant seenAt = Instant.now(clock);
         // Access before the message, so a note of someone else never answers with a validation message.
-        found(noteService.findFor(noteId, userId));
+        NoteResponse note = found(noteService.findFor(noteId, userId));
+        requirePickable(note, request.category());
         String rawContent = request.content();
         ItemService.batchProblem(rawContent).ifPresent(problem -> {
             throw contentRefused(problem);
         });
-        ItemAddResult result =
-                found(itemService.add(noteId, userId, rawContent, request.merging(), request.categorizing()));
+        ItemAddResult result = found(itemService.add(
+                noteId, userId, rawContent, request.merging(), request.categorizing(), request.category()));
         noteService.recordVisit(noteId, userId, seenAt);
         return result;
     }
@@ -171,7 +172,8 @@ public class ItemController {
     public ItemPreviewResponse preview(
             Authentication authentication, @PathVariable long noteId, @RequestBody ItemPreviewRequest request) {
         long userId = currentUserId(authentication);
-        return found(itemService.preview(noteId, userId, request.content()));
+        requirePickable(found(noteService.findFor(noteId, userId)), request.category());
+        return found(itemService.preview(noteId, userId, request.content(), request.category()));
     }
 
     /**
@@ -263,6 +265,17 @@ public class ItemController {
         return updated;
     }
 
+    /** Deletes every item of the note at once, for both people; the only refusal is the 404 for a note out of reach. */
+    @DeleteMapping("/api/notes/{noteId}/items")
+    public NoteItemsResponse clear(Authentication authentication, @PathVariable long noteId) {
+        long userId = currentUserId(authentication);
+        Instant seenAt = Instant.now(clock);
+        // The service resolves access itself and deletes nothing out of reach.
+        NoteItemsResponse cleared = found(itemService.clear(noteId, userId));
+        noteService.recordVisit(noteId, userId, seenAt);
+        return cleared;
+    }
+
     /**
      * An item deleted by the partner after an edit or a delete read it: the update or delete then hits no row,
      * which Hibernate reports, at the flush, as an optimistic locking failure. It answers the same 404 as an item
@@ -290,6 +303,13 @@ public class ItemController {
 
     private static <T> T found(Optional<T> value) {
         return value.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** Refuses a category picked for new items that the type of the note does not have; none picked is fine. */
+    private static void requirePickable(NoteResponse note, Category picked) {
+        if (picked != null && !picked.belongsTo(note.type())) {
+            throw ApiProblemException.invalid("category", "CATEGORY_INVALID", CATEGORY_INVALID_MESSAGE);
+        }
     }
 
     private static boolean contains(NoteItemsResponse items, long itemId) {

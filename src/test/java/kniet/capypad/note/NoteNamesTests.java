@@ -12,6 +12,9 @@ class NoteNamesTests {
     void shouldReturnBaseNameWhenNoNameTaken() {
         assertThat(NoteNames.defaultName(NoteType.SHOPPING, Set.of())).isEqualTo("Nowe zakupy");
         assertThat(NoteNames.defaultName(NoteType.PACKING, Set.of())).isEqualTo("Nowy wyjazd");
+        assertThat(NoteNames.defaultName(NoteType.ENTERTAINMENT, Set.of())).isEqualTo("Nowa rozrywka");
+        assertThat(NoteNames.defaultName(NoteType.TRAVEL, Set.of())).isEqualTo("Nowe podróże");
+        assertThat(NoteNames.defaultName(NoteType.OTHER, Set.of())).isEqualTo("Nowa lista");
     }
 
     @Test

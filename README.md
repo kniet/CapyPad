@@ -4,7 +4,7 @@ Wspólne listy zakupów i pakowania dla dwóch osób. Aplikacja na Androida i iP
 
 ## Co potrafi
 
-- **Dwa rodzaje list**: zakupy i pakowanie na wyjazd, prywatne albo wspólne z partnerem.
+- **Pięć typów list**, prywatnych albo wspólnych z partnerem: zakupy, pakowanie, podróże, rozrywka (filmy, seriale, książki, gry) i inne. Trzy ostatnie działają bez słownika i bez AI.
 - **Kategorie same się ustawiają**: „mleko” trafia do Nabiału, także z odmianą i literówką. Kolejność kategorii można zmienić, a poprawiona kategoria jest zapamiętywana.
 - **Bez powtórek**: dopisane drugi raz „mydlo” łączy się z „Mydło”, a odhaczony produkt wraca na listę.
 - **Zmiany drugiej osoby** widać na otwartej liście po kilku sekundach, a na ekranie głównym oznacza je znaczek.

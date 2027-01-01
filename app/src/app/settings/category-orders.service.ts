@@ -35,7 +35,7 @@ export class CategoryOrdersService {
   private readonly store = inject(OfflineStore);
   private readonly url = `${environment.apiUrl}/api/category-orders`;
 
-  /** The orders of both list types, shopping first, as last loaded or saved; `null` before the first load. */
+  /** The orders of the list types that have categories, shopping first, as last loaded or saved; `null` before the first load. */
   readonly orders = this.store.orders;
 
   async load(): Promise<void> {

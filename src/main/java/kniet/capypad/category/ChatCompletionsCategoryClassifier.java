@@ -92,7 +92,7 @@ final class ChatCompletionsCategoryClassifier implements CategoryClassifier {
     @Override
     public Optional<Category> classify(NoteType type, String content) {
         Objects.requireNonNull(type, "type");
-        if (!enabled() || content == null || content.isBlank()) {
+        if (!enabled() || !type.namesThings() || content == null || content.isBlank()) {
             return Optional.empty();
         }
         List<Category> candidates = Category.forType(type);

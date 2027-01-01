@@ -15,7 +15,7 @@ const categories: Category[] = [
   imports: [ItemSheet],
   template: `<app-item-sheet
     [item]="item"
-    [categories]="categories"
+    [categories]="categories()"
     [busy]="busy()"
     (edited)="edits.push($event)"
     (closed)="closed = closed + 1"
@@ -30,7 +30,7 @@ class Host {
     author: null,
     edited: false,
   };
-  readonly categories = categories;
+  readonly categories = signal(categories);
   readonly busy = signal(false);
   readonly edits: ItemEdit[] = [];
   closed = 0;
@@ -113,5 +113,15 @@ describe('ItemSheet', () => {
     row('Napoje').click();
 
     expect(host.edits).toEqual([]);
+  });
+
+  it('should offer only the field when the list has no categories', async () => {
+    const { fixture, page, host } = await render();
+    host.categories.set([{ id: 'OTHER', name: 'Inne', hue: null }]);
+    fixture.detectChanges();
+
+    expect(page.querySelector('.pick')).toBeNull();
+    expect(page.textContent).not.toContain('Przenieś do innej kategorii');
+    expect(page.querySelector('input')).toBeTruthy();
   });
 });

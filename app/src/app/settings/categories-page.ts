@@ -18,9 +18,11 @@ import { SubHeader } from '../ui/sub-header';
 import { ToastService } from '../ui/toast.service';
 import { CategoryOrder, CategoryOrdersService, moved } from './category-orders.service';
 
+/** The types that have categories. */
 const TYPES: readonly SegmentOption<NoteType>[] = [
   { value: 'SHOPPING', label: 'Zakupy' },
   { value: 'PACKING', label: 'Pakowanie' },
+  { value: 'ENTERTAINMENT', label: 'Rozrywka' },
 ];
 
 const FAILED = 'Coś poszło nie tak. Spróbuj ponownie.';

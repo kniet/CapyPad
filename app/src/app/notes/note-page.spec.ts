@@ -53,6 +53,7 @@ describe('NotePage', () => {
   const remove = vi.fn();
   const restore = vi.fn();
   const edit = vi.fn();
+  const clear = vi.fn();
   const rename = vi.fn();
   const removeNote = vi.fn();
   const loadNotes = vi.fn(() => Promise.resolve(new Map<number, string>()));
@@ -94,6 +95,7 @@ describe('NotePage', () => {
     add: answered(add, (answer: { items: NoteItems }) => putList(answer.items)),
     preview,
     remove: answered(remove, putList),
+    clear: answered(clear, putList),
     restore: answered(restore, putList),
     edit: answered(edit, putList),
     share: answered(share, (note: Note) => store.putNote(note)),
@@ -596,7 +598,7 @@ describe('NotePage', () => {
     await vi.advanceTimersByTimeAsync(PREVIEW_DEBOUNCE_MS);
     await settle(fixture);
 
-    expect(preview).toHaveBeenCalledExactlyOnceWith(4, 'jajko');
+    expect(preview).toHaveBeenCalledExactlyOnceWith(4, 'jajko', undefined);
     expect(page.querySelector('.hint')?.textContent).toContain('Duplikat');
     expect(page.querySelector('.hint')?.textContent).toContain('scalę z „Jajka” i przywrócę');
   });
@@ -1056,5 +1058,90 @@ describe('NotePage', () => {
 
     expect(button('Zmień nazwę')).toBeTruthy();
     expect(button('Usuń listę')).toBeUndefined();
+  });
+
+  it('should clear the list after the confirmation and stay on it', async () => {
+    load.mockResolvedValue(list([item(1, 'Mleko'), item(2, 'Ser', true)]));
+    clear.mockResolvedValue(list([], { version: '2-a' }));
+    const { fixture, page } = await render();
+
+    const { button } = openMenu(fixture, page);
+    button('Wyczyść listę')!.click();
+    fixture.detectChanges();
+    expect(clear).not.toHaveBeenCalled();
+    button('Wyczyść listę')!.click();
+    await settle(fixture);
+
+    expect(clear).toHaveBeenCalledWith(4);
+    expect(page.querySelectorAll('app-item-row').length).toBe(0);
+    expect(page.textContent).toContain('Lista jest pusta.');
+    expect(page.querySelector('app-note-menu-sheet')).toBeNull();
+    expect(up).not.toHaveBeenCalled();
+  });
+
+  describe('of a type where nothing guesses', () => {
+    const other = { id: 'OTHER', name: 'Inne', hue: null };
+    const movies = { id: 'MOVIES', name: 'Filmy', hue: 20 };
+    const films = (items: Item[]) =>
+      list(
+        items.map((each) => ({ ...each, category: 'MOVIES' })),
+        {
+          note: { ...list([]).note, type: 'ENTERTAINMENT', shared: false },
+          categories: [movies, other],
+          groups: items.length ? [{ category: 'MOVIES', items }] : [],
+        },
+      );
+
+    it('should add to the category picked above the field and not wait for the AI', async () => {
+      load.mockResolvedValue(films([]));
+      preview.mockResolvedValue({ category: 'MOVIES', duplicate: null });
+      add.mockResolvedValue({ items: films([item(5, 'Diuna')]), added: [5], merged: [] });
+      const { fixture, page } = await render();
+
+      const kinds = [...page.querySelectorAll<HTMLButtonElement>('.kind')];
+      expect(kinds.map((kind) => kind.textContent?.trim())).toEqual(['Filmy']);
+      type(fixture, page, 'diuna');
+      kinds[0].click();
+      await vi.advanceTimersByTimeAsync(PREVIEW_DEBOUNCE_MS);
+      await settle(fixture);
+      expect(preview).toHaveBeenCalledExactlyOnceWith(4, 'diuna', 'MOVIES');
+      page.querySelector<HTMLButtonElement>('app-composer .add')!.click();
+      await settle(fixture);
+
+      expect(add).toHaveBeenCalledWith(4, ['Diuna'], {
+        merge: true,
+        autoCategories: true,
+        category: 'MOVIES',
+      });
+      expect(page.querySelector('.kind')?.getAttribute('aria-pressed')).toBe('true');
+      const asked = load.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(POLL_MS * 2);
+      expect(load.mock.calls.length).toBe(asked);
+    });
+
+    it('should show no heading, no kinds and no category in the toast without categories', async () => {
+      const places = (items: Item[]) =>
+        list([], {
+          note: { ...list([]).note, type: 'TRAVEL', shared: false },
+          categories: [other],
+          groups: items.length ? [{ category: 'OTHER', items }] : [],
+        });
+      load.mockResolvedValue(places([item(1, 'Rzym'), item(2, 'Praga', true)]));
+      add.mockResolvedValue({
+        items: places([item(1, 'Rzym'), item(2, 'Praga', true), item(5, 'Lizbona')]),
+        added: [5],
+        merged: [],
+      });
+      const { fixture, page } = await render();
+
+      expect(page.textContent).toContain('1 z 2 do odwiedzenia');
+      expect(texts(page, '.items-title .name')).toEqual(['Odwiedzone']);
+      expect(page.querySelector('.kind')).toBeNull();
+      type(fixture, page, 'lizbona');
+      page.querySelector<HTMLButtonElement>('app-composer .add')!.click();
+      await settle(fixture);
+
+      expect(show).toHaveBeenLastCalledWith('Dodano „Lizbona”');
+    });
   });
 });

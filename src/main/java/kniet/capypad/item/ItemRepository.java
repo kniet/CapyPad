@@ -21,6 +21,16 @@ public interface ItemRepository extends Repository<Item, Long> {
     void delete(Item item);
 
     /**
+     * Removes every item of the note; callers have checked access and hold the note. Clears the context, so the items
+     * are read afresh.
+     *
+     * @return the number of items removed
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM Item i WHERE i.noteId = :noteId")
+    int deleteAllOf(long noteId);
+
+    /**
      * Items of the note, only when the person may reach it; oldest first, and items of one submission, which share
      * their creation instant, in line order by ascending id.
      */

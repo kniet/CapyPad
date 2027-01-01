@@ -69,6 +69,13 @@ public class Item {
         this.createdAt = createdAt;
     }
 
+    /** A new item whose category the person picked while adding it. */
+    static Item categorized(long noteId, String content, Category category, long createdBy, Instant createdAt) {
+        Item item = new Item(noteId, content, category, createdBy, createdAt);
+        item.categorySetByUser = true;
+        return item;
+    }
+
     /** An item brought back after a delete, with the category and the state it had. */
     static Item restored(
             long noteId,

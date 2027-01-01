@@ -54,7 +54,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("test")
 class StoredDataLimitTests {
 
-    private static final String ITEM_LIMIT_MESSAGE = "Lista może mieć najwyżej 3 produktów.";
+    private static final String ITEM_LIMIT_MESSAGE = "Lista może mieć najwyżej 3 pozycji.";
     private static final String NOTE_LIMIT_MESSAGE = "Możesz mieć najwyżej 2 list.";
 
     @Autowired

@@ -1,19 +1,13 @@
 import { plural } from '../ui/plural';
+import { NOTE_TYPES, noteTypeInfo } from './note-types';
 import { NoteSummary, NoteType } from './notes.service';
 
-/** A group of the home screen: the shopping lists or the trips. */
+/** A group of the home screen: the lists of one type. */
 export interface Folder {
   type: NoteType;
   name: string;
   notes: NoteSummary[];
 }
-
-const FOLDERS: readonly { type: NoteType; name: string }[] = [
-  { type: 'SHOPPING', name: 'Zakupy' },
-  { type: 'PACKING', name: 'Wyjazdy' },
-];
-
-const NOUN: Record<NoteType, string> = { SHOPPING: 'do kupienia', PACKING: 'do spakowania' };
 
 /** Text as the search compares it, like `N` in the design: lower case, no accents, ł as l, single spaces. */
 export function normalize(text: string): string {
@@ -39,9 +33,9 @@ export function matches(note: NoteSummary, query: string): boolean {
 /** The groups that have lists matching the query, shopping first; empty groups are left out. */
 export function folders(notes: readonly NoteSummary[], query: string): Folder[] {
   const found = notes.filter((note) => matches(note, query));
-  return FOLDERS.map(({ type, name }) => ({
+  return NOTE_TYPES.map(({ type, folder }) => ({
     type,
-    name,
+    name: folder,
     notes: found.filter((note) => note.type === type),
   })).filter((folder) => folder.notes.length > 0);
 }
@@ -49,7 +43,7 @@ export function folders(notes: readonly NoteSummary[], query: string): Folder[] 
 /** The status at the start of a row; `open` while something is left, which the design draws in the text colour. */
 export function statusOf(note: NoteSummary): { text: string; open: boolean } {
   if (note.openCount > 0) {
-    return { text: `${note.openCount} ${NOUN[note.type]}`, open: true };
+    return { text: `${note.openCount} ${noteTypeInfo(note.type).open}`, open: true };
   }
   return { text: note.itemCount > 0 ? 'Wszystko gotowe' : 'Pusta', open: false };
 }

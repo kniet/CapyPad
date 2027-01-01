@@ -218,6 +218,19 @@ public class ItemService {
     @Transactional
     public Optional<ItemAddResult> add(
             long noteId, long userId, String rawText, boolean merge, boolean autoCategories) {
+        return add(noteId, userId, rawText, merge, autoCategories, null);
+    }
+
+    /**
+     * Adds a submission as {@link #add(long, long, String, boolean, boolean)} does, with every new item in the category
+     * {@code picked} by the person, when given. A line then repeats only an item of that category: a film and the book
+     * it was made from may both be on the list.
+     *
+     * @throws IllegalArgumentException also when {@code picked} is not in the category set of the note type
+     */
+    @Transactional
+    public Optional<ItemAddResult> add(
+            long noteId, long userId, String rawText, boolean merge, boolean autoCategories, Category picked) {
         Batch batch = validated(rawText);
         // Both people adding the same line at once must not both miss the other's item, nor cross the limit together:
         // adds to a note go one at a time, each reading the items the previous one stored.
@@ -226,12 +239,13 @@ public class ItemService {
             return Optional.empty();
         }
         NoteType type = found.get().type();
+        requireCategoryOf(type, picked);
         long itemCount = itemRepository.countByNoteId(noteId);
         // Normalized once per call; items stored below join this list, after the items already in the note.
         List<CheckedItem> known = new ArrayList<>();
         if (merge) {
             for (Item item : itemRepository.findAllVisible(noteId, userId)) {
-                known.add(new CheckedItem(item, DuplicateItemRule.Signature.of(item.getContent())));
+                known.add(new CheckedItem(item, signatureOf(type, item.getContent())));
             }
         }
         List<Long> added = new ArrayList<>();
@@ -243,8 +257,8 @@ public class ItemService {
             if (line.isEmpty()) {
                 continue;
             }
-            DuplicateItemRule.Signature signature = DuplicateItemRule.Signature.of(line);
-            Optional<CheckedItem> repeated = merge ? firstRepeated(known, signature) : Optional.empty();
+            DuplicateItemRule.Signature signature = signatureOf(type, line);
+            Optional<CheckedItem> repeated = merge ? firstRepeated(known, signature, picked) : Optional.empty();
             if (repeated.isPresent()) {
                 Item item = repeated.get().item();
                 boolean restored = item.isDone();
@@ -261,15 +275,23 @@ public class ItemService {
             // Rolls back what the earlier lines stored or brought back.
             requireRoomForItem(itemCount);
             itemCount++;
-            Category category =
-                    autoCategories ? categoryCorrectionService.categorize(userId, type, line) : Category.OTHER;
+            Item created;
+            if (picked != null) {
+                created = Item.categorized(noteId, line, picked, userId, now);
+            } else {
+                Category category =
+                        autoCategories ? categoryCorrectionService.categorize(userId, type, line) : Category.OTHER;
+                created = new Item(noteId, line, category, userId, now);
+            }
             // Saved one by one, so the identity is there for a later line that repeats this one.
-            Item item = itemRepository.save(new Item(noteId, line, category, userId, now));
+            Item item = itemRepository.save(created);
             added.add(item.getId());
             known.add(new CheckedItem(item, signature));
             // Inne chosen by hand is an answer too; only Inne for lack of one goes to the model.
             if (autoCategories
-                    && category == Category.OTHER
+                    && picked == null
+                    && type.namesThings()
+                    && item.getCategory() == Category.OTHER
                     && !categoryCorrectionService.remembers(userId, type, line)) {
                 leftInOther.add(new ItemsLeftInOther.Entry(item.getId(), line));
             }
@@ -285,15 +307,35 @@ public class ItemService {
         return Optional.of(new ItemAddResult(grouped(found.get(), userId), added, List.copyOf(merged.values())));
     }
 
+    /** How items of a list of {@code type} are compared for repeats. */
+    private static DuplicateItemRule.Signature signatureOf(NoteType type, String content) {
+        return type.namesThings()
+                ? DuplicateItemRule.Signature.of(content)
+                : DuplicateItemRule.Signature.ofText(content);
+    }
+
+    private static void requireCategoryOf(NoteType type, Category category) {
+        if (category != null && !category.belongsTo(type)) {
+            throw new IllegalArgumentException(category + " does not belong to " + type);
+        }
+    }
+
+    /** The preview with no category picked, see {@link #preview(long, long, String, Category)}. */
+    @Transactional(readOnly = true)
+    public Optional<ItemPreviewResponse> preview(long noteId, long userId, String rawContent) {
+        return preview(noteId, userId, rawContent, null);
+    }
+
     /**
-     * The category the rule would give {@code rawContent} on the note, and the item it would merge into, for the hint
+     * The category {@code rawContent} would get on the note, the one {@code picked} or else the rule's, and the item it would merge into, for the hint
      * above the field. Content longer than an item may be is cut to that length; blank content gets
      * {@link Category#OTHER} and repeats nothing.
      *
      * @return the preview, or empty when the person may not reach the note
+     * @throws IllegalArgumentException when {@code picked} is not in the category set of the note type
      */
     @Transactional(readOnly = true)
-    public Optional<ItemPreviewResponse> preview(long noteId, long userId, String rawContent) {
+    public Optional<ItemPreviewResponse> preview(long noteId, long userId, String rawContent, Category picked) {
         Optional<NoteResponse> found = noteService.findFor(noteId, userId);
         if (found.isEmpty()) {
             return Optional.empty();
@@ -302,12 +344,13 @@ public class ItemService {
         if (content.length() > MAX_CONTENT_LENGTH) {
             content = content.substring(0, MAX_CONTENT_LENGTH);
         }
-        Category category =
-                categoryCorrectionService.categorize(userId, found.get().type(), content);
-        DuplicateItemRule.Signature signature = DuplicateItemRule.Signature.of(content);
+        NoteType type = found.get().type();
+        requireCategoryOf(type, picked);
+        Category category = picked != null ? picked : categoryCorrectionService.categorize(userId, type, content);
+        DuplicateItemRule.Signature signature = signatureOf(type, content);
         ItemPreviewResponse.Duplicate duplicate = itemRepository.findAllVisible(noteId, userId).stream()
-                .filter(item ->
-                        DuplicateItemRule.Signature.of(item.getContent()).repeats(signature))
+                .filter(item -> picked == null || item.getCategory() == picked)
+                .filter(item -> signatureOf(type, item.getContent()).repeats(signature))
                 .findFirst()
                 .map(item -> new ItemPreviewResponse.Duplicate(item.getId(), item.getContent(), item.isDone()))
                 .orElse(null);
@@ -353,7 +396,7 @@ public class ItemService {
             throw ApiProblemException.refused(
                     HttpStatus.CONFLICT,
                     "ITEM_LIMIT",
-                    "Lista może mieć najwyżej " + limits.itemsPerNote() + " produktów.");
+                    "Lista może mieć najwyżej " + limits.itemsPerNote() + " pozycji.");
         }
     }
 
@@ -367,8 +410,9 @@ public class ItemService {
     }
 
     private static Optional<CheckedItem> firstRepeated(
-            List<CheckedItem> candidates, DuplicateItemRule.Signature signature) {
+            List<CheckedItem> candidates, DuplicateItemRule.Signature signature, Category picked) {
         return candidates.stream()
+                .filter(candidate -> picked == null || candidate.item().getCategory() == picked)
                 .filter(candidate -> candidate.signature().repeats(signature))
                 .findFirst();
     }
@@ -542,6 +586,24 @@ public class ItemService {
         // Flushed before the list query below reads the items, so the deleted one is not among them.
         itemRepository.delete(item.get());
         noteService.recordChange(noteId, userId);
+        return Optional.of(grouped(found.get(), userId));
+    }
+
+    /**
+     * Deletes every item of the note, ticked off or not, for both people at once; the note itself stays. Clearing an
+     * empty note changes nothing, so the partner's badge stays off and the version stays.
+     *
+     * @return the note without items, or empty, with nothing deleted, when the person may not reach the note
+     */
+    @Transactional
+    public Optional<NoteItemsResponse> clear(long noteId, long userId) {
+        Optional<NoteResponse> found = noteService.findForChange(noteId, userId);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        if (itemRepository.deleteAllOf(noteId) > 0) {
+            noteService.recordChange(noteId, userId);
+        }
         return Optional.of(grouped(found.get(), userId));
     }
 

@@ -26,6 +26,8 @@ import kniet.capypad.note.NoteType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -163,6 +165,18 @@ class ItemAutoCategorizerTests {
     @Test
     void shouldNotAskModelWhenAutomaticCategoriesAreOff() {
         itemService.add(note.id(), aliceId, "Ptasie mleczko", true, false);
+
+        assertThat(events.stream(ItemsLeftInOther.class)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = NoteType.class,
+            names = {"ENTERTAINMENT", "TRAVEL", "OTHER"})
+    void shouldNotAskModelWhenItemsOfListDoNotNameThings(NoteType type) {
+        long other = noteService.create(aliceId, type, "Bez AI").id();
+
+        itemService.add(other, aliceId, "Ptasie mleczko", true, true);
 
         assertThat(events.stream(ItemsLeftInOther.class)).isEmpty();
     }

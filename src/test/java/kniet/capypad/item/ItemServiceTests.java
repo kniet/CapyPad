@@ -720,6 +720,118 @@ class ItemServiceTests {
 
     /** The stored content, category and category flag of the item. */
     @Test
+    void shouldRemoveEveryItemAndKeepNoteWhenCleared() {
+        NoteResponse note = noteService.create(aliceId, NoteType.SHOPPING, "Zakupy");
+        NoteResponse other = noteService.create(aliceId, NoteType.SHOPPING, "Inne zakupy");
+        itemService.addAll(note.id(), aliceId, "mleko\nchleb");
+        itemService.addAll(other.id(), aliceId, "ser");
+        String before = itemService.versionFor(note.id(), aliceId).orElseThrow();
+
+        NoteItemsResponse cleared = itemService.clear(note.id(), aliceId).orElseThrow();
+
+        assertThat(cleared.groups()).isEmpty();
+        assertThat(cleared.version()).isNotEqualTo(before);
+        assertThat(noteService.findFor(note.id(), aliceId)).isPresent();
+        assertThat(contentsByGroup(itemService.listFor(other.id(), aliceId).orElseThrow()))
+                .containsExactly(Map.entry(Category.DAIRY, List.of("ser")));
+    }
+
+    @Test
+    void shouldLetPartnerClearAndReportChangeWhenNoteIsShared() {
+        long carolId = userService
+                .recordLogin("sub-carol", "carol@example.com", "Carol")
+                .getId();
+        accountService.link(aliceId, "carol@example.com");
+        NoteResponse note = noteService.create(aliceId, NoteType.OTHER, "Wspólna");
+        noteService.changeSharing(note.id(), aliceId, true);
+        itemService.addAll(note.id(), aliceId, "zadzwonić");
+
+        assertThat(itemService.clear(note.id(), carolId).orElseThrow().groups()).isEmpty();
+
+        assertThat(changeNotificationService.changedNoteIdsFor(aliceId)).containsExactly(note.id());
+    }
+
+    @Test
+    void shouldChangeNothingWhenClearingEmptyNote() {
+        NoteResponse note = noteService.create(aliceId, NoteType.SHOPPING, "Zakupy");
+        String before = itemService.versionFor(note.id(), aliceId).orElseThrow();
+
+        assertThat(itemService.clear(note.id(), aliceId).orElseThrow().version())
+                .isEqualTo(before);
+    }
+
+    @Test
+    void shouldReturnEmptyWithoutDeletingWhenClearingNoteOfOtherUser() {
+        NoteResponse note = noteService.create(aliceId, NoteType.SHOPPING, "Zakupy");
+        itemService.addAll(note.id(), aliceId, "mleko");
+
+        assertThat(itemService.clear(note.id(), bobId)).isEmpty();
+        assertThat(itemCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldMergeOnlySameTextWhenItemsOfListDoNotNameThings() {
+        NoteResponse note = noteService.create(aliceId, NoteType.ENTERTAINMENT, "Filmy");
+        itemService.addAll(note.id(), aliceId, "Matrix");
+
+        ItemAddResult result = itemService
+                .add(note.id(), aliceId, "Matrix 2\nMATRIX", true, true)
+                .orElseThrow();
+
+        assertThat(contentsByGroup(result.items()))
+                .containsExactly(Map.entry(Category.OTHER, List.of("Matrix", "Matrix 2")));
+        assertThat(result.merged()).extracting(ItemMergeResponse::content).containsExactly("Matrix");
+    }
+
+    @Test
+    void shouldStoreEveryLineInPickedCategoryAndMergeOnlyWithinIt() {
+        NoteResponse note = noteService.create(aliceId, NoteType.ENTERTAINMENT, "Rozrywka");
+        itemService.add(note.id(), aliceId, "Diuna", true, true, Category.MOVIES);
+
+        ItemAddResult books = itemService
+                .add(note.id(), aliceId, "Diuna\nSolaris", true, true, Category.BOOKS)
+                .orElseThrow();
+        ItemAddResult again = itemService
+                .add(note.id(), aliceId, "diuna", true, true, Category.BOOKS)
+                .orElseThrow();
+
+        assertThat(books.merged()).isEmpty();
+        assertThat(again.added()).isEmpty();
+        assertThat(contentsByGroup(again.items()))
+                .containsExactly(
+                        Map.entry(Category.MOVIES, List.of("Diuna")),
+                        Map.entry(Category.BOOKS, List.of("Diuna", "Solaris")));
+        ItemPreviewResponse preview =
+                itemService.preview(note.id(), aliceId, "diuna", Category.GAMES).orElseThrow();
+        assertThat(preview).isEqualTo(new ItemPreviewResponse(Category.GAMES, null));
+    }
+
+    @Test
+    void shouldKeepPickedCategoryWhenContentEdited() {
+        NoteResponse note = noteService.create(aliceId, NoteType.ENTERTAINMENT, "Rozrywka");
+        long itemId = itemService
+                .add(note.id(), aliceId, "Diun", true, true, Category.MOVIES)
+                .orElseThrow()
+                .added()
+                .getFirst();
+
+        NoteItemsResponse edited = itemService
+                .edit(note.id(), itemId, aliceId, "Diuna", Category.MOVIES)
+                .orElseThrow();
+
+        assertThat(contentsByGroup(edited)).containsExactly(Map.entry(Category.MOVIES, List.of("Diuna")));
+    }
+
+    @Test
+    void shouldRejectAddWhenPickedCategoryBelongsToOtherNoteType() {
+        NoteResponse note = noteService.create(aliceId, NoteType.TRAVEL, "Podróże");
+
+        assertThatThrownBy(() -> itemService.add(note.id(), aliceId, "Lizbona", true, true, Category.MOVIES))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(itemCount()).isZero();
+    }
+
+    @Test
     void shouldTickItemOffAndBackWhenPersonReachesNote() {
         NoteResponse note = noteService.create(aliceId, NoteType.SHOPPING, "Zakupy");
         itemService.addAll(note.id(), aliceId, "mleko");

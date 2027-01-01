@@ -6,12 +6,13 @@ import { Ripple } from '../ui/ripple';
 import { Segment, SegmentOption } from '../ui/segment';
 import { Sheet } from '../ui/sheet';
 import { ToastService } from '../ui/toast.service';
+import { NOTE_TYPES } from './note-types';
 import { Note, NotesService, NoteType } from './notes.service';
 
-const TYPES: readonly SegmentOption<NoteType>[] = [
-  { value: 'SHOPPING', label: 'Zakupy' },
-  { value: 'PACKING', label: 'Pakowanie' },
-];
+const TYPES: readonly SegmentOption<NoteType>[] = NOTE_TYPES.map(({ type, label }) => ({
+  value: type,
+  label,
+}));
 
 /**
  * The "Nowa lista" sheet: the type segment and an optional name. The design starts from templates there, which are out

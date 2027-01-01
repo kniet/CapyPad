@@ -1,9 +1,7 @@
 import { AddResult, Category, Item, ItemPreview, NoteItems } from './items.service';
 import { plural } from '../ui/plural';
-import { allItems, categoryColor } from './note-groups';
-
-/** The category that holds whatever the rule does not recognise, and every item with automatic categories off. */
-export const OTHER = 'OTHER';
+import { allItems, categoryColor, hasCategories, OTHER } from './note-groups';
+import { noteTypeInfo } from './note-types';
 
 /** The line above the field (`hint` in the design): a dot, a bold label and a quieter text. */
 export interface Hint {
@@ -13,13 +11,14 @@ export interface Hint {
   text: string;
 }
 
-/** The person's switches that shape an add. */
+/** What shapes an add: the person's switches and the category picked above the field, if any. */
 export interface AddOptions {
   merge: boolean;
   autoCategories: boolean;
+  category?: string;
 }
 
-/** The toast after an add, worded exactly as `add` in the design. */
+/** The toast after an add, worded as `add` in the design; a list without categories names none. */
 export function addToast(result: AddResult): string {
   const { merged, added } = result;
   if (merged.length === 1) {
@@ -33,6 +32,11 @@ export function addToast(result: AddResult): string {
     );
   }
   const byId = new Map(allItems(result.items).map((item) => [item.id, item]));
+  if (!hasCategories(result.items)) {
+    return added.length === 1
+      ? `Dodano „${byId.get(added[0])?.content ?? ''}”`
+      : `Dodano ${added.length} ${plural(added.length, 'pozycję', 'pozycje', 'pozycji')}`;
+  }
   const categories = added.map((id) => byId.get(id)?.category ?? OTHER);
   if (categories.length > 1) {
     const items = plural(categories.length, 'pozycję', 'pozycje', 'pozycji');
@@ -42,8 +46,11 @@ export function addToast(result: AddResult): string {
   return `Dodano do: ${categoryOf(result.items, categories[0] ?? OTHER).name}`;
 }
 
-/** The hint for the fragment being typed, as in the design; the preview comes from the backend. */
-export function hintOf(list: NoteItems, preview: ItemPreview, options: AddOptions): Hint {
+/**
+ * The hint for the fragment being typed, as in the design; the preview comes from the backend. `null` when there is
+ * nothing to say: a list without categories tells only of duplicates.
+ */
+export function hintOf(list: NoteItems, preview: ItemPreview, options: AddOptions): Hint | null {
   const duplicate = preview.duplicate;
   if (duplicate && options.merge) {
     return {
@@ -52,16 +59,27 @@ export function hintOf(list: NoteItems, preview: ItemPreview, options: AddOption
       text: `scalę z „${duplicate.content}”${duplicate.done ? ' i przywrócę' : ''}`,
     };
   }
-  const category = categoryOf(list, options.autoCategories ? preview.category : OTHER);
+  if (!hasCategories(list)) {
+    return duplicate
+      ? { dot: 'var(--accent)', label: 'Duplikat', text: `„${duplicate.content}” już tu jest` }
+      : null;
+  }
+  const category = categoryOf(list, plannedCategory(preview, options));
+  // On a list where nothing guesses, "Inne" is no answer of a rule.
+  const guessed =
+    options.autoCategories &&
+    !options.category &&
+    (noteTypeInfo(list.note.type).guesses || category.id !== OTHER);
   return {
     dot: categoryColor(category),
     label: `→ ${category.name}`,
-    text: duplicate
-      ? `· duplikat „${duplicate.content}”`
-      : options.autoCategories
-        ? 'automatycznie'
-        : '',
+    text: duplicate ? `· duplikat „${duplicate.content}”` : guessed ? 'automatycznie' : '',
   };
+}
+
+/** Where a line goes: the picked category, or else what the preview says while categories are automatic. */
+function plannedCategory(preview: ItemPreview | undefined, options: AddOptions): string {
+  return options.category ?? (options.autoCategories && preview ? preview.category : OTHER);
 }
 
 /** A category of the list by id; an unknown one is drawn as the grey "Inne". */
@@ -72,7 +90,7 @@ export function categoryOf(list: NoteItems, id: string): Category {
 /**
  * The list as the add will most likely leave it, shown before the backend answers. A line whose preview is known
  * goes where the preview says: merged into its duplicate, brought back if ticked, or into its category; any other
- * line goes to "Inne" for the moment. New rows get the negative ids from `nextId` down, and `flash` holds every row
+ * line goes to the picked category, or to "Inne" for the moment. New rows get the negative ids from `nextId` down, and `flash` holds every row
  * touched.
  */
 export function withAdded(
@@ -97,7 +115,7 @@ export function withAdded(
       flash.add(duplicate.id);
       continue;
     }
-    const category = options.autoCategories && preview ? preview.category : OTHER;
+    const category = plannedCategory(preview, options);
     const item: Item = {
       id,
       content: line,

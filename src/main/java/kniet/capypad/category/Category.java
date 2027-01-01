@@ -6,7 +6,7 @@ import kniet.capypad.note.NoteType;
 
 /**
  * The closed, built-in set of item categories of the design. Each constant belongs to one note type, except
- * {@link #OTHER}, which is shared by both. The declaration order is the default order of the groups on the note page;
+ * {@link #OTHER}, which is shared by all and the only one of a type without categories. The declaration order is the default order of the groups on the note page;
  * a pair may reorder them ({@link CategoryOrderService}).
  *
  * <p>The constant name is stored in the database as text, so renaming a constant requires a data migration.
@@ -28,6 +28,11 @@ public enum Category {
     ELECTRONICS("Elektronika", NoteType.PACKING, 200),
     FIRST_AID("Apteczka", NoteType.PACKING, 20),
     GEAR("Sprzęt", NoteType.PACKING, 145),
+
+    MOVIES("Filmy", NoteType.ENTERTAINMENT, 20),
+    SERIES("Seriale", NoteType.ENTERTAINMENT, 260),
+    BOOKS("Książki", NoteType.ENTERTAINMENT, 75),
+    GAMES("Gry", NoteType.ENTERTAINMENT, 145),
 
     /** The fallback when the rule recognises nothing; shared by every note type and drawn grey. */
     OTHER("Inne", null, null);

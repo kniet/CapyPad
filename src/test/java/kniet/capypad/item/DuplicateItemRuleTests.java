@@ -3,6 +3,7 @@ package kniet.capypad.item;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -11,6 +12,20 @@ import org.junit.jupiter.params.provider.MethodSource;
  * Oracle for the repeat rule. Every expectation is written by hand, never computed by running the rule.
  */
 class DuplicateItemRuleTests {
+
+    @Test
+    void shouldRepeatOnlySameTextWhenComparedAsText() {
+        DuplicateItemRule.Signature matrix = DuplicateItemRule.Signature.ofText("Matrix");
+
+        assertThat(matrix.repeats(DuplicateItemRule.Signature.ofText(" MATRIX ")))
+                .isTrue();
+        assertThat(matrix.repeats(DuplicateItemRule.Signature.ofText("Matrix 2")))
+                .isFalse();
+        assertThat(DuplicateItemRule.Signature.ofText("1984").repeats(DuplicateItemRule.Signature.ofText("1984")))
+                .isTrue();
+        assertThat(DuplicateItemRule.Signature.ofText(" ").repeats(DuplicateItemRule.Signature.ofText(" ")))
+                .isFalse();
+    }
 
     static Stream<Arguments> pairs() {
         return Stream.of(

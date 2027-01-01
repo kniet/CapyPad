@@ -8,7 +8,7 @@ import { AvatarKind } from '../ui/avatar';
 import { withDigest, withUnsent } from './note-groups';
 
 /** Shopping or packing, as the backend spells it. */
-export type NoteType = 'SHOPPING' | 'PACKING';
+export type NoteType = 'SHOPPING' | 'PACKING' | 'TRAVEL' | 'ENTERTAINMENT' | 'OTHER';
 
 /** A list as the person sees it. */
 export interface Note {

@@ -85,7 +85,10 @@ final class RouteExamples {
                     invalid("empty", Map.of("content", " \n ")),
                     invalid("line too long", Map.of("content", "x".repeat(ItemService.MAX_CONTENT_LENGTH + 1))),
                     invalid("too many lines", Map.of("content", "mleko\n".repeat(ItemService.MAX_LINES_PER_BATCH + 1))),
-                    invalid("control character", Map.of("content", "mleko\n\nse\tr"))),
+                    invalid("control character", Map.of("content", "mleko\n\nse\tr")),
+                    invalid("category of the other note type", Map.of("content", "mleko", "category", "ELECTRONICS"))),
+            // Takes no body, like the delete of a note; the fixture's item goes with it.
+            unsafe("DELETE /api/notes/{noteId}/items", valid("no body", null)),
             // Previews without changing anything; the app sends the line in the query, which a missing one reads as
             // blank.
             get("GET /api/notes/{noteId}/items/preview"),

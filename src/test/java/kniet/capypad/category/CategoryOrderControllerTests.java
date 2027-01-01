@@ -63,13 +63,13 @@ class CategoryOrderControllerTests {
     }
 
     @Test
-    void shouldListOrdersOfBothTypesWithNamesHuesAndCounts() throws Exception {
+    void shouldListOrdersOfTypesWithCategoriesWithNamesHuesAndCounts() throws Exception {
         long note = noteService.create(aliceId, NoteType.SHOPPING, "Moja").id();
         itemService.addAll(note, aliceId, "mleko\nser").orElseThrow();
 
         mockMvc.perform(get("/api/category-orders").with(jwt().jwt(token -> token.subject(ALICE_SUB))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].type").value("SHOPPING"))
                 .andExpect(jsonPath("$[0].categories[0].id").value("PRODUCE"))
                 .andExpect(jsonPath("$[0].categories[0].name").value("Warzywa i owoce"))
@@ -78,6 +78,8 @@ class CategoryOrderControllerTests {
                 .andExpect(jsonPath("$[0].categories[9].hue").isEmpty())
                 .andExpect(jsonPath("$[1].type").value("PACKING"))
                 .andExpect(jsonPath("$[1].categories[0].name").value("Dokumenty"))
+                .andExpect(jsonPath("$[2].type").value("ENTERTAINMENT"))
+                .andExpect(jsonPath("$[2].categories[0].name").value("Filmy"))
                 .andExpect(jsonPath("$[0].counts.DAIRY").value(2))
                 .andExpect(jsonPath("$[0].counts.PRODUCE").value(0))
                 .andExpect(jsonPath("$[0].counts.OTHER").value(0))

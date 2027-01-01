@@ -8,11 +8,11 @@ export interface SegmentOption<T extends string> {
 
 /**
  * The segmented control of the design (`seg`): equal buttons on a sunken track, the chosen one lifted (iOS) or tinted
- * with the accent (Android) through `--seg-on`.
+ * with the accent (Android) through `--seg-on`. More than three options take two rows.
  */
 @Component({
   selector: 'app-segment',
-  host: { role: 'radiogroup' },
+  host: { role: 'radiogroup', '[class.many]': 'options().length > 3' },
   template: `
     @for (option of options(); track option.value) {
       <button
@@ -34,6 +34,13 @@ export interface SegmentOption<T extends string> {
       border: 1px solid var(--line);
       border-radius: var(--seg-r);
       background: var(--bg);
+    }
+    /* Too many for one line of a phone: rows of three, the last one shared by what is left. */
+    :host(.many) {
+      flex-wrap: wrap;
+    }
+    :host(.many) button {
+      flex-basis: 30%;
     }
     button {
       flex: 1;

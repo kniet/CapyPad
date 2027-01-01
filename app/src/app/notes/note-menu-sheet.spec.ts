@@ -9,7 +9,9 @@ vi.mock('@capacitor/app', () => ({ App: { addListener: vi.fn(), exitApp: vi.fn()
   imports: [NoteMenuSheet],
   template: `<app-note-menu-sheet
     [note]="note()"
+    [itemCount]="items()"
     (renamed)="names.push($event)"
+    (cleared)="clears = clears + 1"
     (deleted)="deletions = deletions + 1"
     (closed)="closed = closed + 1"
   />`,
@@ -22,7 +24,9 @@ class Host {
     shared: true,
     owned: true,
   });
+  readonly items = signal(3);
   readonly names: string[] = [];
+  clears = 0;
   deletions = 0;
   closed = 0;
 }
@@ -95,5 +99,26 @@ describe('NoteMenuSheet', () => {
 
     expect(button('Zmień nazwę')).toBeTruthy();
     expect(host.deletions).toBe(0);
+  });
+
+  it('should let the partner clear the list, only once confirmed', async () => {
+    const { page, host, click } = await render(false);
+
+    await click('Wyczyść listę');
+    expect(page.textContent).toContain(
+      '3 pozycje znikną u was obojga, także odhaczone. Tego nie da się cofnąć.',
+    );
+    expect(host.clears).toBe(0);
+
+    await click('Wyczyść listę');
+    expect(host.clears).toBe(1);
+  });
+
+  it('should not offer clearing an empty list', async () => {
+    const { fixture, host, button } = await render();
+    host.items.set(0);
+    fixture.detectChanges();
+
+    expect(button('Wyczyść listę')).toBeUndefined();
   });
 });

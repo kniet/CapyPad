@@ -48,6 +48,9 @@ describe('NewNoteSheet', () => {
     expect([...page.querySelectorAll('[role="radio"]')].map((r) => r.textContent?.trim())).toEqual([
       'Zakupy',
       'Pakowanie',
+      'Podróże',
+      'Rozrywka',
+      'Inne',
     ]);
     expect(page.querySelector('input')?.placeholder).toBe('Nazwa (opcjonalnie)');
     button('Anuluj').click();

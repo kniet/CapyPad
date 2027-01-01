@@ -5,6 +5,7 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -51,6 +52,19 @@ public final class DuplicateItemRule {
         public static Signature of(String content) {
             Objects.requireNonNull(content, "content");
             return new Signature(ItemTextNormalizer.normalizeFolded(content), numbersOf(content));
+        }
+
+        /**
+         * The content as one word, its text in any case and spacing, so only the same text repeats it. For lists
+         * whose items do not name things ({@link kniet.capypad.note.NoteType#namesThings}).
+         */
+        public static Signature ofText(String content) {
+            Objects.requireNonNull(content, "content");
+            String text = Normalizer.normalize(content, Normalizer.Form.NFKC)
+                    .strip()
+                    .replaceAll("\\s+", " ")
+                    .toLowerCase(Locale.ROOT);
+            return new Signature(text.isEmpty() ? List.of() : List.of(Set.of(text)), List.of());
         }
 
         /** Returns whether this content and {@code other} name the same thing; symmetric. */

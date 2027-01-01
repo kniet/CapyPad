@@ -2,7 +2,7 @@ import { Component, computed, input, OnInit, output, signal } from '@angular/cor
 import { Ripple } from '../ui/ripple';
 import { Sheet } from '../ui/sheet';
 import { Category, Item } from './items.service';
-import { categoryColor } from './note-groups';
+import { categoryColor, hasCategories } from './note-groups';
 
 /** What the person asked for in the item sheet: the content in the field and the category. */
 export interface ItemEdit {
@@ -15,7 +15,7 @@ export interface ItemEdit {
  * pair's order with a tick at the current one, and, where the design deletes the item (a swipe does that here), a field
  * to change the content. Picking another category sends it with the content in the field; picking the current one
  * only closes the sheet, unless the content was changed. The parent sends the change and closes the sheet once it went
- * through, so a refused content stays in the field to be fixed.
+ * through, so a refused content stays in the field to be fixed. On a list without categories only the field is there.
  */
 @Component({
   selector: 'app-item-sheet',
@@ -24,25 +24,29 @@ export interface ItemEdit {
     <app-sheet [label]="item().content" (closed)="closed.emit()">
       <div class="sheet-head">
         <h2 class="sheet-title">{{ item().content }}</h2>
-        <p class="sheet-sub">Przenieś do innej kategorii. Zapamiętam to na przyszłość.</p>
-      </div>
-      <div class="sheet-panel">
-        @for (category of categories(); track category.id) {
-          <button
-            type="button"
-            class="pick"
-            [attr.aria-pressed]="category.id === item().category"
-            [disabled]="busy()"
-            (click)="pick(category.id)"
-          >
-            <span class="dot" [style.background]="colorOf(category)"></span>
-            <span class="name">{{ category.name }}</span>
-            <span class="mark" aria-hidden="true">{{
-              category.id === item().category ? '✓' : ''
-            }}</span>
-          </button>
+        @if (categorized()) {
+          <p class="sheet-sub">Przenieś do innej kategorii. Zapamiętam to na przyszłość.</p>
         }
       </div>
+      @if (categorized()) {
+        <div class="sheet-panel">
+          @for (category of categories(); track category.id) {
+            <button
+              type="button"
+              class="pick"
+              [attr.aria-pressed]="category.id === item().category"
+              [disabled]="busy()"
+              (click)="pick(category.id)"
+            >
+              <span class="dot" [style.background]="colorOf(category)"></span>
+              <span class="name">{{ category.name }}</span>
+              <span class="mark" aria-hidden="true">{{
+                category.id === item().category ? '✓' : ''
+              }}</span>
+            </button>
+          }
+        </div>
+      }
       <form class="edit" (submit)="save($event)">
         <input
           class="sheet-field"
@@ -117,6 +121,8 @@ export class ItemSheet implements OnInit {
   readonly closed = output<void>();
   readonly edited = output<ItemEdit>();
 
+  /** A list without categories has nowhere to move the item. */
+  protected readonly categorized = computed(() => hasCategories({ categories: this.categories() }));
   protected readonly content = signal('');
   protected readonly changed = computed(() => this.content().trim() !== this.item().content);
 

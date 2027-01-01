@@ -64,4 +64,77 @@ describe('Sheet', () => {
     TestBed.inject(BackButtonService).handle(true);
     expect(historyBack).toHaveBeenCalledOnce();
   });
+
+  describe('pulled by a finger', () => {
+    let time = 0;
+    const touch = (target: Element, type: string, x: number, y: number, after = 100) => {
+      const point = { identifier: 1, clientX: x, clientY: y };
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      time += after;
+      Object.defineProperties(event, {
+        touches: { value: type === 'touchend' ? [] : [point] },
+        changedTouches: { value: [point] },
+        timeStamp: { value: time },
+      });
+      target.dispatchEvent(event);
+      return event;
+    };
+    const open = async () => {
+      const { fixture, page, settle } = await render();
+      const panel = page.querySelector<HTMLElement>('[role="dialog"]')!;
+      Object.defineProperty(panel, 'offsetHeight', { value: 600 });
+      return { isOpen: () => fixture.componentInstance.open(), panel, settle };
+    };
+
+    it('should follow the finger down and close when let go far enough', async () => {
+      const { isOpen, panel, settle } = await open();
+
+      touch(panel, 'touchstart', 100, 300);
+      const moved = touch(panel, 'touchmove', 100, 450, 1000);
+      expect(panel.style.translate).toContain('150px');
+      expect(moved.defaultPrevented).toBe(true);
+      touch(panel, 'touchend', 100, 450);
+      await settle();
+
+      expect(isOpen()).toBe(false);
+    });
+
+    it('should spring back when let go too early', async () => {
+      const { isOpen, panel } = await open();
+
+      touch(panel, 'touchstart', 100, 300);
+      touch(panel, 'touchmove', 100, 350, 1000);
+      touch(panel, 'touchend', 100, 350);
+
+      expect(isOpen()).toBe(true);
+      expect(panel.style.translate).toBe('');
+    });
+
+    it('should close on a short flick down', async () => {
+      const { isOpen, panel } = await open();
+
+      touch(panel, 'touchstart', 100, 300);
+      touch(panel, 'touchmove', 100, 340, 20);
+      touch(panel, 'touchend', 100, 340, 10);
+
+      expect(isOpen()).toBe(false);
+    });
+
+    it.each([
+      ['up', 100, 100, 0],
+      ['sideways', 400, 320, 0],
+      ['down while its content is scrolled', 100, 500, 40],
+    ])('should leave a move %s alone', async (_, x, y, scrolled) => {
+      const { isOpen, panel } = await open();
+      panel.scrollTop = scrolled;
+
+      touch(panel, 'touchstart', 100, 300);
+      const moved = touch(panel, 'touchmove', x, y);
+      touch(panel, 'touchend', x, y);
+
+      expect(moved.defaultPrevented).toBe(false);
+      expect(panel.style.translate).toBe('');
+      expect(isOpen()).toBe(true);
+    });
+  });
 });
